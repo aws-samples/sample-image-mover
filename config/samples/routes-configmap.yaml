@@ -1,0 +1,30 @@
+# image-mover-routes ConfigMap — wraps routes.yaml so the operator can read it.
+#
+# Two ways to keep this in sync with config/samples/routes.yaml:
+#
+#   A) One-shot via kubectl (preferred for ad-hoc updates):
+#        kubectl -n image-mover create configmap image-mover-routes \
+#          --from-file=routes.yaml=config/samples/routes.yaml \
+#          --dry-run=client -o yaml | kubectl apply -f -
+#
+#   B) Edit this manifest in place and `kubectl apply -f routes-configmap.yaml`.
+#
+# This file uses (B) and inlines the routes content so a single
+# `kubectl apply -k config/samples/` works without external --from-file flags.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: image-mover-routes
+  namespace: image-mover
+data:
+  routes.yaml: |
+    default:
+      account: "820537372947"
+      region: "us-east-2"
+      dest_repo_template: "{source_repo}"
+
+    rules:
+      - match: "infra/*"
+        account: "820537372947"
+        region: "us-east-2"
+        dest_repo_template: "platform/{source_repo}"

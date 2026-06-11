@@ -1,0 +1,102 @@
+{{- if .Values.registryUI.enabled -}}
+{{/*
+joxit/docker-registry-ui — browser-friendly catalog viewer for the
+Distribution registry. Runs as a sibling pod and proxies /v2 to the
+in-cluster registry Service via the image's built-in nginx (set via
+NGINX_PROXY_PASS_URL). One origin → no browser CORS problems and the
+browser's basic-auth prompt is reused for both the UI and the API.
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "distribution.fullname" . }}-ui
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "distribution.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  replicas: {{ .Values.registryUI.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "distribution.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ui
+  template:
+    metadata:
+      labels:
+        {{- include "distribution.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ui
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # joxit's entrypoint sed-edits files under /usr/share/nginx/html and
+      # /etc/nginx at start, and the image's default USER (nginx) cannot
+      # write those paths. We pin runAsUser: 0 so the entrypoint can run,
+      # and keep the privilege-escalation guard + capability drop. nginx
+      # itself drops to its own worker user after binding port 80.
+      securityContext:
+        runAsUser: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: "{{ .Values.registryUI.image.repository }}:{{ .Values.registryUI.image.tag }}"
+          imagePullPolicy: {{ .Values.registryUI.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: REGISTRY_TITLE
+              value: {{ .Values.registryUI.title | quote }}
+            - name: SINGLE_REGISTRY
+              value: {{ .Values.registryUI.singleRegistry | quote }}
+            - name: DELETE_IMAGES
+              value: {{ .Values.registryUI.deleteImages | quote }}
+            - name: SHOW_CONTENT_DIGEST
+              value: {{ .Values.registryUI.showContentDigest | quote }}
+            - name: SHOW_CATALOG_NB_TAGS
+              value: {{ .Values.registryUI.showCatalogNbTags | quote }}
+            - name: CATALOG_ELEMENTS_LIMIT
+              value: {{ .Values.registryUI.catalogElementsLimit | quote }}
+            # Built-in nginx reverse-proxy: the UI talks to /v2 on the same
+            # origin and the image's nginx forwards to the registry Service.
+            - name: NGINX_PROXY_PASS_URL
+              value: {{ printf "http://%s:%d" (include "distribution.fullname" .) (int .Values.service.port) | quote }}
+            {{- with .Values.registryUI.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.registryUI.resources | nindent 12 }}
+          # joxit's entrypoint runs sed against files owned by `nginx` from
+          # the root entrypoint, which needs CAP_DAC_OVERRIDE — so we can't
+          # drop ALL caps without the entrypoint failing. Privilege
+          # escalation is still blocked.
+          securityContext:
+            allowPrivilegeEscalation: false
+      {{- with .Values.registryUI.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.registryUI.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.registryUI.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

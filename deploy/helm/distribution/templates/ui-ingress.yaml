@@ -1,0 +1,37 @@
+{{- if and .Values.registryUI.enabled .Values.registryUI.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "distribution.fullname" . }}-ui
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "distribution.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+  {{- with .Values.registryUI.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.registryUI.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.registryUI.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.registryUI.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "distribution.fullname" $ }}-ui
+                port:
+                  name: http
+          {{- end }}
+    {{- end }}
+{{- end }}

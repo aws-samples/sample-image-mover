@@ -1,0 +1,30 @@
+{{- /*
+Trivial helm-test job: confirm the MigrationRun CRD is installed (the chart's
+crds/ contents) and that the operator's ServiceAccount exists. Run with:
+  helm test <release> -n <namespace>
+*/ -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}-test
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  serviceAccountName: {{ include "image-mover-operator.serviceAccountName" . }}
+  restartPolicy: Never
+  containers:
+    - name: kubectl
+      image: bitnami/kubectl:1.31
+      command:
+        - sh
+        - -c
+        - |
+          set -eu
+          kubectl get crd migrationruns.imagemover.example.com >/dev/null
+          echo "MigrationRun CRD: present"
+          kubectl get sa -n {{ .Release.Namespace }} {{ include "image-mover-operator.serviceAccountName" . }} >/dev/null
+          echo "ServiceAccount {{ include "image-mover-operator.serviceAccountName" . }}: present"

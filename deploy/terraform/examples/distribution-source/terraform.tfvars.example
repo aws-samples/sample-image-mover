@@ -1,0 +1,16 @@
+region      = "us-east-2"
+bucket_name = "distribution-registry-820537372947-us-east-2"
+
+# Pod Identity wiring (recommended). Comment out to skip and use IRSA via
+# the chart's serviceAccount.annotations instead.
+pod_identity = {
+  cluster_name         = "image-moover-dev"
+  namespace            = "registry"
+  service_account_name = "distribution"
+}
+
+tags = {
+  Project = "image-mover"
+  Owner   = "platform-team"
+  Env     = "dev"
+}

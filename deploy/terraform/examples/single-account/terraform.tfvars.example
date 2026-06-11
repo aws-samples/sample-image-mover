@@ -1,0 +1,16 @@
+region              = "us-east-2"
+summary_bucket_name = "platform-image-mover-summaries-dev-820537372947"
+
+# Pod Identity wiring (recommended). Comment out the whole block to skip
+# and use IRSA via helm chart serviceAccount.annotations instead.
+pod_identity = {
+  cluster_name         = "image-moover-dev"
+  namespace            = "image-mover"
+  service_account_name = "image-mover-operator"
+}
+
+tags = {
+  Project = "image-mover"
+  Owner   = "platform-team"
+  Env     = "dev"
+}

@@ -1,0 +1,104 @@
+# image-mover-dashboard chart values.
+#
+# v1 deployment posture (per docs/06-prd-dashboard.md): no ingress, no
+# auth, accessed via `kubectl port-forward`. The chart deliberately
+# does not ship an Ingress template — adding one is a v2 change that
+# pairs with auth.
+
+# Backend container image.
+#
+# The default points at the smoke-account ECR repo populated by
+# `make dashboard-docker-buildx-ecr` (defaults to account
+# 820537372947, region us-east-2, repo image-mover-dashboard).
+# Override for any other registry. The tag prefix matches the
+# operator chart's convention (`v` + Chart.AppVersion).
+image:
+  repository: 820537372947.dkr.ecr.us-east-2.amazonaws.com/image-mover-dashboard
+  tag: ""               # empty → use Chart.AppVersion (rendered as v<version> by the deployment template)
+  # Always pull is the right default for a mutable-tag workflow:
+  # the dashboard's release process re-pushes the same tag (e.g.
+  # `v0.1.2`) when a fix is rolled. With IfNotPresent, kubelet
+  # caches the digest from the first pull and a `rollout restart`
+  # silently runs the stale image. Override to IfNotPresent only
+  # in air-gapped or rate-limited registry contexts where the pull
+  # cost is meaningful.
+  pullPolicy: Always
+
+# Backend Deployment is a singleton in v1: the SSE hub + K8s watch +
+# Prometheus client are not shardable without a pubsub layer. Don't
+# raise this without reading PRD §6.6.
+replicaCount: 1
+
+# Namespace where MigrationRun CRs reference their routes ConfigMaps.
+# The dashboard's namespaced Role/RoleBinding scopes configmap reads
+# to this namespace only.
+configMapNamespace: image-mover
+
+# In-cluster Prometheus URL. Empty disables the metrics passthrough
+# and the UI degrades to K8s-API-only (no throughput, no per-account
+# table, no charts). The expected default once Prometheus is wired
+# is "http://prometheus-server.prometheus.svc:80".
+prometheus:
+  url: ""
+
+# Region where the operator's S3 summary bucket lives. Used by the
+# frontend to construct AWS-console deep-links of the form
+#   https://<region>.console.aws.amazon.com/s3/object/<bucket>?...
+# from the operator's raw `s3://...` `summaryArtifactURL`.
+summary:
+  region: ""
+
+# Operator's read-only jobs API. The dashboard proxies through to
+# this URL when rendering the per-MigrationRun heatmap on the run
+# detail page (PRD docs/04-prd-scale-out.md §6.11).
+#
+# Default targets the in-cluster Service the operator chart creates
+# at `image-mover-operator.<configMapNamespace>.svc.cluster.local:8082`.
+# Set to "" to hide the heatmap entirely (the panel renders an
+# explanatory note in that case).
+jobsAPI:
+  url: "http://image-mover-operator.image-mover.svc.cluster.local:8082"
+
+# Path inside the container to the built SPA bundle. The dashboard
+# image bakes the bundle at /static; override only if you mount a
+# different version via a volume.
+staticDir: /static
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+# Pod security: non-root, read-only root FS (PRD §7 NFR table).
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  readOnlyRootFilesystem: true
+
+serviceAccount:
+  create: true
+  name: ""
+
+rbac:
+  create: true
+
+# Pod scheduling controls.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Optional name overrides (mirror the operator chart for consistency).
+nameOverride: ""
+fullnameOverride: ""

@@ -1,0 +1,29 @@
+# routes.yaml — sample routing rules for the image-mover engine.
+#
+# Loaded by the controller from the ConfigMap referenced by
+# MigrationRun.spec.routesConfigMapRef. The engine evaluates `rules` top-to-
+# bottom; the first `match` glob that hits wins. If no rule matches the
+# `default` block applies.
+#
+# Glob semantics are path.Match: "*" does NOT cross "/", so "team-payments/*"
+# matches "team-payments/api" but NOT "team-payments/api/v2". Use multiple
+# rules for nested layouts.
+#
+# This sample sends everything to AWS account 820537372947 in us-east-2,
+# which is the smoke-test target. The "infra/*" rule rewrites the dest repo
+# under a "platform/" prefix to demonstrate how dest_repo_template works.
+
+default:
+  account: "820537372947"
+  region: "us-east-2"
+  # {source_repo} is the only placeholder. Empty template defaults to {source_repo}.
+  dest_repo_template: "{source_repo}"
+
+rules:
+  # Optional: route everything under "infra/*" into a "platform/" prefix at
+  # the destination so platform images don't share the namespace with team
+  # images. Remove this rule if you want all source paths preserved 1:1.
+  - match: "infra/*"
+    account: "820537372947"
+    region: "us-east-2"
+    dest_repo_template: "platform/{source_repo}"

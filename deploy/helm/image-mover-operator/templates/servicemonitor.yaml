@@ -1,0 +1,22 @@
+{{- if and .Values.serviceMonitor.enabled .Values.metricsService.enabled -}}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "image-mover-operator.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: https-metrics
+      scheme: https
+      interval: {{ .Values.serviceMonitor.interval }}
+      tlsConfig:
+        insecureSkipVerify: true
+{{- end }}

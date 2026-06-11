@@ -1,0 +1,10 @@
+# Prebuilt dashboard image: backend binary (host cross-compiled amd64)
+# + frontend bundle (host `npm run build`) copied straight in. Avoids
+# in-container go build / npm ci — see Dockerfile.prebuilt at repo root.
+# Expects bin/amd64/dashboard-server and dashboard/frontend/dist to exist.
+FROM gcr.io/distroless/static:nonroot
+WORKDIR /
+COPY bin/amd64/dashboard-server /dashboard-server
+COPY dashboard/frontend/dist /static
+USER 65532:65532
+ENTRYPOINT ["/dashboard-server"]

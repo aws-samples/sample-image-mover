@@ -1,0 +1,14 @@
+apiVersion: v2
+name: image-mover-dashboard
+description: Lightweight web UI for image-mover. Reads MigrationRun CRs and (optionally) an in-cluster Prometheus to surface phase, per-account throughput, and the AWS console deep-link to each run's S3 summary artifact.
+type: application
+version: 0.3.3
+appVersion: "0.3.3"
+keywords:
+  - image-mover
+  - registry-migration
+  - dashboard
+maintainers:
+  - name: image-mover-maintainers
+sources:
+  - https://github.com/jicowan/image-mover

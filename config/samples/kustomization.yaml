@@ -1,0 +1,19 @@
+## Append samples of your project ##
+#
+# Apply order: source-creds Secret + routes ConfigMap must exist before the
+# MigrationRun, otherwise the controller's planner errors on Get(). Kustomize
+# applies in list order.
+#
+# IMPORTANT: source-creds-secret.yaml is a TEMPLATE with REPLACE_ME
+# placeholders. Don't apply it via this kustomization — copy it to
+# source-creds-secret.local.yaml (gitignored), edit the credentials, and
+# `kubectl apply -f` it directly. THEN apply the rest:
+#
+#   cp source-creds-secret.yaml source-creds-secret.local.yaml
+#   $EDITOR config/samples/source-creds-secret.local.yaml   # set real values
+#   kubectl apply -f config/samples/source-creds-secret.local.yaml
+#   kubectl apply -k config/samples/   # ConfigMap + MigrationRun, NOT the template Secret
+resources:
+- routes-configmap.yaml
+- imagemover_v1alpha1_migrationrun.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples

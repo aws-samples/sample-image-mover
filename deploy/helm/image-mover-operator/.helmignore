@@ -1,0 +1,16 @@
+# Standard Helm ignores.
+.DS_Store
+.git/
+.gitignore
+.idea/
+.vscode/
+*.swp
+*.bak
+*.tmp
+*.orig
+*.tgz
+.helmignore
+
+# Test rendering scratch files.
+*.tmp.yaml
+ci/

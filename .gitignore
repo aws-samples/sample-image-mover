@@ -1,0 +1,119 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/*
+Dockerfile.cross
+
+# Stray binaries from `go build ./dashboard/backend` (or similar)
+# run from the repo root — Go names the output after the package
+# directory and writes it to the cwd, which collides with the
+# `dashboard/backend/` source dir and leaves a binary at the root.
+# Use `make build-dashboard` instead, which writes to bin/.
+/backend
+/manager
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+
+# Go workspace file
+go.work
+
+# Kubernetes Generated files - skip generated files, except for vendored files
+!vendor/**/zz_generated.*
+
+# editor and IDE paraphernalia
+.idea
+.vscode
+*.swp
+*.swo
+*~
+
+# Kubeconfig might contain secrets
+*.kubeconfig
+
+# ─────────────────────────────────────────────────────────────────────────
+# Secrets and local state — never commit
+# ─────────────────────────────────────────────────────────────────────────
+
+# Terraform state and locks. State contains every value Terraform
+# computed (ARNs, generated names, encrypted blobs, sometimes
+# credentials embedded in outputs). The deploy/terraform/.gitignore
+# already covers this for that subtree; this catches anywhere else.
+**/terraform.tfstate
+**/terraform.tfstate.*
+**/.terraform/
+**/.terraform.lock.hcl
+
+# Local terraform variable overrides — terraform.tfvars frequently
+# carries account IDs, bucket names, role ARNs, etc. The *.example
+# variants ARE tracked as templates.
+**/terraform.tfvars
+**/*.auto.tfvars
+**/*.auto.tfvars.json
+
+# AWS shared config (in case anyone aliases or copies into the repo).
+# Only at the repo root, not anywhere — the bare names "credentials" and
+# "config" are far too broad and match the standard `config/` Kubebuilder
+# directory if globbed everywhere.
+/.aws/
+/credentials
+/config-aws
+
+# Cosign / SSH / TLS material.
+*.pem
+*.key
+!hack/**/*.key.example
+*.crt
+*.cer
+*.pfx
+*.p12
+cosign.key
+cosign.pub
+cosign.password
+
+# htpasswd files — Distribution chart values can hold a bcrypt-hashed
+# version, but raw htpasswd or .password files shouldn't ship.
+htpasswd
+*.htpasswd
+*.password
+
+# Helm rendered values + per-deployment manifests with real credentials.
+# Convention: any file named *.local.yaml or *.local.yml carries values
+# meant for one operator's laptop and should never reach Git. The
+# tracked sibling without ".local" stays in the repo as a template.
+**/*.local.yaml
+**/*.local.yml
+values-local*.yaml
+/tmp-values.yaml
+
+# Smoke harness artifacts.
+/tmp/image-mover-smoke-report.md
+hack/smoke/*.tmp
+hack/smoke/cosign-keys/
+
+# Editor scratch + OS noise.
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp
+*.orig
+
+# Local environment (export AWS_REGION=..., etc.).
+# .envrc / .env carry real values; *.example variants stay tracked as templates.
+.envrc
+.env
+.env.*
+!.envrc.example
+!.env.example
+
+# Smoke / debugging dropouts.
+/tmp/*.log
+/tmp/*.yaml
+/tmp/*.json
+/tmp/diag*

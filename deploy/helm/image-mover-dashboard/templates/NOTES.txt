@@ -1,0 +1,24 @@
+image-mover-dashboard {{ .Chart.AppVersion }} installed.
+
+This v1 release has NO ingress and NO authentication. Reach the
+dashboard via kubectl port-forward:
+
+  kubectl -n {{ .Release.Namespace }} port-forward \
+    svc/{{ include "image-mover-dashboard.fullname" . }} \
+    8080:{{ .Values.service.port }}
+
+Then open http://localhost:8080/ in your browser.
+
+Configuration summary:
+  - Backend image:       {{ include "image-mover-dashboard.image" . }}
+  - Replicas:            {{ .Values.replicaCount }} (singleton — see PRD §6.6)
+  - ConfigMap namespace: {{ .Values.configMapNamespace }}
+  - Prometheus URL:      {{ if .Values.prometheus.url }}{{ .Values.prometheus.url }}{{ else }}(unset; UI degrades to K8s-API-only){{ end }}
+  - Summary region:      {{ if .Values.summary.region }}{{ .Values.summary.region }}{{ else }}(unset; S3 console links will be region-less){{ end }}
+
+Security posture:
+  This chart is appropriate for dev/staging clusters with
+  cluster-admin operators. Do NOT expose the Service via Ingress
+  or LoadBalancer without first adding authentication — every
+  request runs under the dashboard's ServiceAccount and can pause
+  any visible MigrationRun. See docs/06-prd-dashboard.md §6.7.

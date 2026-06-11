@@ -1,0 +1,176 @@
+# image-mover-operator values.
+#
+# The chart deploys the controller only — it does NOT create the routes
+# ConfigMap or the source-creds Secret. Operators provision those out-of-band
+# (typically via the platform's secrets pipeline) and reference them from each
+# MigrationRun spec. See docs/01-prd-bulk-migration.md §6.3.
+
+# Container image. Override `image.repository` and `image.tag` from CI.
+image:
+  repository: ghcr.io/jicowan/image-mover-operator
+  tag: ""           # defaults to .Chart.appVersion
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Replica count. The PRD calls for single-replica with controller-runtime
+# leader election available if HA is ever needed. Don't bump this above 1
+# unless `controller.leaderElect` is also enabled.
+replicaCount: 1
+
+# CLI flags consumed by cmd/main.go.
+controller:
+  # IAM role name to AssumeRole into in each destination account. Same name
+  # everywhere — the role itself is provisioned per-account by the platform.
+  ecrRoleName: image-mover
+
+  # Default worker pool size. PRD §6.1 default: 32.
+  workers: 32
+
+  # Engine state backend. "memory" loses progress across pod restarts;
+  # "dynamodb" is the production setting.
+  stateBackend: dynamodb
+  stateTable: image-mover-state
+
+  # S3 bucket for end-of-run summary artifacts (CSV + JSON). Empty disables.
+  summaryBucket: ""
+
+  # Leader election. Off by default since we deploy a single replica.
+  leaderElect: false
+
+  # Logging is structured JSON via zap. Set to false for human-readable dev logs.
+  jsonLogs: true
+
+  # Execution mode. PRD docs/04-prd-scale-out.md.
+  #   in-pod   — reconciler runs the engine in-process (single-pod NIC bound).
+  #   scaleout — reconciler creates a batch/v1 Job + N worker pods per run,
+  #              one pod per `spec.concurrency.workers`. Required for migrations
+  #              where a single pod's NIC cannot saturate the source registry.
+  executionMode: in-pod
+
+  # Read-only HTTP API used by the dashboard's job-state heatmap
+  # (PRD docs/04-prd-scale-out.md §6.11). ClusterIP-only Service
+  # plus a container port. Disable to drop the listener entirely
+  # (and the Service) — useful for air-gapped installs without the
+  # dashboard.
+  jobsAPI:
+    enabled: true
+    port: 8082
+
+  # Scale-out config. Ignored when executionMode=in-pod.
+  scaleout:
+    # Container image for worker pods. Defaults to the operator image when
+    # empty so the chart's appVersion advances both binaries together.
+    # In v1 the operator and worker share an image; the worker entrypoint
+    # is /worker (set in cmd/worker/main.go).
+    workerImage: ""
+
+    # Namespace where per-run K8s Jobs and ConfigMaps are created. Defaults
+    # to the release namespace. Set explicitly if the operator should
+    # materialize runs in a different namespace.
+    runNamespace: ""
+
+    # Prometheus Pushgateway base URL. Worker pods are short-lived and
+    # individually invisible to a Prometheus scrape; they push to the
+    # gateway grouped by job=migration_id, instance=worker_pod_name.
+    # Empty disables the push (workers' metrics will not be visible).
+    pushgatewayURL: ""
+
+    # Per-worker container resources. The defaults below are validated
+    # against typical-shape OCI images (≤500 MiB layers). For migrations
+    # that include images with layers in the gigabyte range, bump
+    # `limits.memory` to 2Gi or higher — go-containerregistry's parallel
+    # layer-upload buffers can OOM the worker at the default 1Gi.
+    # See USER_GUIDE.md "Tuning worker resources for large images".
+    #
+    # Each field can be overridden independently; an empty string falls
+    # back to the documented default. Quoted strings are required for
+    # CPU values like "2" so YAML doesn't parse them as integers.
+    workerResources:
+      requests:
+        cpu: "500m"
+        memory: "256Mi"
+      limits:
+        cpu: "2"
+        memory: "1Gi"
+
+# Pod Identity association. EKS Pod Identity uses the ServiceAccount; this
+# chart only annotates the SA — the actual association is created by the
+# platform Terraform/Pulumi via a separate `eksctl create podidentityassociation`
+# or AWS API call. The IRSA fallback annotation is included as a backup path.
+serviceAccount:
+  create: true
+  name: image-mover-operator
+  annotations: {}
+  # Example for IRSA fallback (pre-Pod-Identity clusters):
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/image-mover-operator
+
+# RBAC for the controller's group/version (manage MigrationRun) plus core
+# Secret/ConfigMap reads for source-creds and routes.
+rbac:
+  create: true
+
+# Resource requests/limits. Conservative defaults; the operator is mostly
+# I/O-bound when copying layers, so memory matters more than CPU.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# Probes target the controller-runtime health server (--health-probe-bind-address).
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: probes
+  initialDelaySeconds: 15
+  periodSeconds: 20
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: probes
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+# Prometheus metrics service. The /metrics endpoint serves the engine
+# collectors plus controller-runtime's own metrics.
+metricsService:
+  enabled: true
+  port: 8443
+  type: ClusterIP
+
+# Optional ServiceMonitor for the Prometheus operator. Disabled by default —
+# enable only if your cluster runs prometheus-operator.
+serviceMonitor:
+  enabled: false
+  labels: {}
+  interval: 30s
+
+# Pod scheduling controls.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Pod and container security context. Pinned tight: non-root, read-only root
+# filesystem, no privilege escalation. Override `runAsUser` if the cluster
+# enforces a specific UID range (e.g., OpenShift's restricted SCC).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Extra env vars (e.g., AWS_REGION) you may want to inject without re-rendering
+# the chart. Useful for region pinning when the SDK can't discover it.
+extraEnv: []
+# - name: AWS_REGION
+#   value: us-west-2

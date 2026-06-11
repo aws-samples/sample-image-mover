@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "image-mover-operator.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "image-mover-operator.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "image-mover-operator.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: manager
+          image: {{ include "image-mover-operator.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --health-probe-bind-address=:8081
+            {{- if .Values.metricsService.enabled }}
+            - --metrics-bind-address=:{{ .Values.metricsService.port }}
+            - --metrics-secure=true
+            {{- else }}
+            - --metrics-bind-address=0
+            {{- end }}
+            {{- if .Values.controller.leaderElect }}
+            - --leader-elect
+            {{- end }}
+            - --ecr-role-name={{ .Values.controller.ecrRoleName }}
+            - --workers={{ .Values.controller.workers }}
+            - --state-backend={{ .Values.controller.stateBackend }}
+            - --state-table={{ .Values.controller.stateTable }}
+            - --summary-bucket={{ .Values.controller.summaryBucket }}
+            - --execution-mode={{ .Values.controller.executionMode }}
+            {{- if eq .Values.controller.executionMode "scaleout" }}
+            - --worker-image={{ default (include "image-mover-operator.image" .) .Values.controller.scaleout.workerImage }}
+            - --run-namespace={{ default .Release.Namespace .Values.controller.scaleout.runNamespace }}
+            {{- with .Values.controller.scaleout.pushgatewayURL }}
+            - --pushgateway-url={{ . }}
+            {{- end }}
+            {{- with .Values.controller.scaleout.workerResources.requests.cpu }}
+            - --worker-cpu-request={{ . }}
+            {{- end }}
+            {{- with .Values.controller.scaleout.workerResources.requests.memory }}
+            - --worker-memory-request={{ . }}
+            {{- end }}
+            {{- with .Values.controller.scaleout.workerResources.limits.cpu }}
+            - --worker-cpu-limit={{ . }}
+            {{- end }}
+            {{- with .Values.controller.scaleout.workerResources.limits.memory }}
+            - --worker-memory-limit={{ . }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.controller.jobsAPI.enabled }}
+            - --jobs-api-bind-address=:{{ .Values.controller.jobsAPI.port }}
+            {{- else }}
+            - --jobs-api-bind-address=
+            {{- end }}
+            {{- if not .Values.controller.jsonLogs }}
+            - --zap-devel
+            {{- end }}
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: probes
+              containerPort: 8081
+              protocol: TCP
+            {{- if .Values.metricsService.enabled }}
+            - name: https-metrics
+              containerPort: {{ .Values.metricsService.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.controller.jobsAPI.enabled }}
+            - name: jobs-api
+              containerPort: {{ .Values.controller.jobsAPI.port }}
+              protocol: TCP
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

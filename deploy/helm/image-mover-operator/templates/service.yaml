@@ -1,0 +1,41 @@
+{{- if .Values.metricsService.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.metricsService.type }}
+  ports:
+    - name: https-metrics
+      port: {{ .Values.metricsService.port }}
+      targetPort: https-metrics
+      protocol: TCP
+  selector:
+    {{- include "image-mover-operator.selectorLabels" . | nindent 4 }}
+{{- end }}
+{{- if .Values.controller.jobsAPI.enabled }}
+---
+# Read-only HTTP API the dashboard polls for the job-state heatmap
+# (PRD docs/04-prd-scale-out.md §6.11). ClusterIP only — the
+# endpoint has no auth in v1; rely on cluster network boundary +
+# (optionally) NetworkPolicy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: jobs-api
+      port: {{ .Values.controller.jobsAPI.port }}
+      targetPort: jobs-api
+      protocol: TCP
+  selector:
+    {{- include "image-mover-operator.selectorLabels" . | nindent 4 }}
+{{- end }}

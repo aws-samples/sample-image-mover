@@ -1,0 +1,88 @@
+{{- if .Values.rbac.create -}}
+# ClusterRole: read MigrationRun CRs cluster-wide and patch the
+# pause field. PRD §6.7: v1 has a single trust level — the
+# dashboard SA is the universal identity.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "image-mover-dashboard.fullname" . }}
+  labels:
+    {{- include "image-mover-dashboard.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["imagemover.example.com"]
+    resources: ["migrationruns"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["imagemover.example.com"]
+    resources: ["migrationruns/status"]
+    verbs: ["get"]
+  # Cluster-wide nodes list for the scale-out pre-flight tile's
+  # schedulable-node check (PRD docs/04-prd-scale-out.md §6.11).
+  # Read-only; the tile only inspects .status.conditions and
+  # .spec.unschedulable.
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "image-mover-dashboard.fullname" . }}
+  labels:
+    {{- include "image-mover-dashboard.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "image-mover-dashboard.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "image-mover-dashboard.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# Namespaced Role: read configmaps in the configMapNamespace only,
+# plus list/get on per-run scaleout artifacts (Jobs, Pods) created
+# by the operator in the same namespace
+# (PRD docs/04-prd-scale-out.md §6.11 — worker fleet panel).
+#
+# The list/watch verbs on configmaps aren't strictly required for the
+# current handler (single GET), but we include them so the UI can
+# later re-fetch on configmap changes without an RBAC bump.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "image-mover-dashboard.fullname" . }}-configmaps
+  namespace: {{ .Values.configMapNamespace }}
+  labels:
+    {{- include "image-mover-dashboard.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  # Read the operator's Deployment for the scale-out pre-flight tile
+  # (PRD docs/04-prd-scale-out.md §6.11). The tile parses the
+  # container args to confirm scaleout mode + required flags.
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "image-mover-dashboard.fullname" . }}-configmaps
+  namespace: {{ .Values.configMapNamespace }}
+  labels:
+    {{- include "image-mover-dashboard.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "image-mover-dashboard.fullname" . }}-configmaps
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "image-mover-dashboard.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

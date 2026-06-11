@@ -1,0 +1,27 @@
+# More info: https://docs.docker.com/engine/reference/builder/#dockerignore-file
+# Ignore everything by default and re-include only needed files
+**
+
+# Re-include Go source files (but not *_test.go)
+!**/*.go
+**/*_test.go
+
+# Re-include Go module files
+!go.mod
+!go.sum
+
+# Re-include prebuilt host-built amd64 binaries for Dockerfile.prebuilt
+# (copied straight into the image; avoids in-container go build).
+!bin/amd64/**
+
+# Re-include the dashboard frontend sources (needed by the Vite
+# stage in dashboard/Dockerfile). node_modules and dist must stay
+# excluded so they don't bloat the build context.
+!dashboard/frontend/**
+dashboard/frontend/node_modules/
+dashboard/frontend/.vite/
+# dist/ is normally excluded (the multi-stage build regenerates it),
+# but dashboard/Dockerfile.prebuilt COPIES the host-built bundle, so
+# re-include it. Harmless for the multi-stage build (it rebuilds dist
+# in its own stage and ignores the context copy).
+!dashboard/frontend/dist/**

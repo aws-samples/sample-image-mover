@@ -1,0 +1,80 @@
+# Sample MigrationRun targeting AWS account 820537372947 in us-east-2.
+#
+# Prerequisites (apply BEFORE this CR):
+#   - The image-mover-operator Helm release is installed in this namespace.
+#   - The Distribution registry is running and reachable at
+#     http://distribution.registry.svc.cluster.local:5000 (the in-cluster
+#     Service URL produced by the sibling distribution chart with default
+#     values). Adjust spec.source.url to match your install.
+#   - source-creds Secret with REAL credentials exists. The tracked
+#     source-creds-secret.yaml is a template — do NOT apply it directly.
+#     Instead:
+#       cp source-creds-secret.yaml source-creds-secret.local.yaml
+#       $EDITOR source-creds-secret.local.yaml    # set real values
+#       kubectl apply -f source-creds-secret.local.yaml
+#     The .local.yaml suffix is gitignored.
+#   - image-mover-routes ConfigMap exists (see routes-configmap.yaml).
+#   - At least one source repo has a tagged image; e.g.:
+#       crane copy gcr.io/distroless/static:nonroot \
+#         distribution.registry.svc.cluster.local:5000/infra/static:v1
+#     (run from a debug pod inside the cluster).
+apiVersion: imagemover.example.com/v1alpha1
+kind: MigrationRun
+metadata:
+  labels:
+    app.kubernetes.io/name: image-mover
+    app.kubernetes.io/managed-by: kustomize
+  name: smoke-test-2026-05-20
+  namespace: image-mover
+spec:
+  migrationId: smoke-test-2026-05-20
+
+  source:
+    # In-cluster Distribution Service. http:// works only when the operator
+    # is reaching it inside the cluster; for cross-cluster or external
+    # registries use https:// and provide a TLS-backed Ingress.
+    url: http://distribution.registry.svc.cluster.local:5000
+    authSecretRef:
+      name: source-creds
+      namespace: image-mover
+
+  routesConfigMapRef:
+    name: image-mover-routes
+    namespace: image-mover
+
+  filters:
+    # Smoke test: take everything under infra/ and team-*/. Tighten in production.
+    includeRepos:
+      - "infra/*"
+      - "team-*/*"
+    excludeTags:
+      - "*-tmp"
+    # Skip images older than a year. Comment out to take everything.
+    # maxAgeDays: 365
+
+  concurrency:
+    workers: 4
+    perDestAccountPushesPerSec: 8
+    perSourcePullsPerSec: 16
+
+  retries:
+    maxAttempts: 3
+    backoff: exponential
+    initialDelay: 5s
+    maxDelay: 60s
+
+  # Set true to compute the plan and report status totals without copying.
+  # Recommended for the very first run against a new source/destination pair.
+  dryRun: false
+
+  # Set true if you want to skip cosign signatures, SBOMs, and attestations.
+  # Default false — referrers travel with their parent image.
+  disableReferrers: false
+
+  # Set true to migrate tags shaped like cosign / OCI 1.1 referrer artifacts
+  # (sha256-<hex>, sha256-<hex>.{sig,sbom,att}) as top-level images. Default
+  # false — those tags are side-channel storage for referrers and are
+  # discovered + copied as children of their parent image automatically.
+  # Only set this to true if you have a non-cosign reason for using
+  # sha256-<hex> as a regular tag name.
+  includeReferrerTags: false

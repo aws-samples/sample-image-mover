@@ -1,0 +1,157 @@
+{{/*
+Hard-fail if htpasswd auth is configured without TLS in front of the registry.
+Distribution refuses cleartext basic auth, and we want the validation to
+surface at `helm install` time rather than as a CrashLoop later.
+*/}}
+{{- if eq .Values.auth.type "htpasswd" -}}
+{{- $hasTLS := false -}}
+{{- if and .Values.ingress.enabled .Values.ingress.tls -}}
+{{- $hasTLS = true -}}
+{{- end -}}
+{{- if not $hasTLS -}}
+{{- /* Allow the user to disable this check by setting a flag — escape hatch
+       for "I'll terminate TLS at an external LB you don't see." */ -}}
+{{- if not (hasKey .Values "skipAuthTLSCheck") -}}
+{{- fail "auth.type=htpasswd requires TLS. Either configure ingress.tls or set skipAuthTLSCheck=true if TLS terminates outside this chart's view." -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "distribution.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "distribution.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "distribution.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "distribution.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "distribution.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: registry
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          env:
+            - name: REGISTRY_HTTP_ADDR
+              value: ":5000"
+            - name: REGISTRY_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: REGISTRY_HTTP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "distribution.fullname" . }}-http
+                  key: httpSecret
+
+            # --- Storage: S3 ---
+            {{- if eq .Values.storage.backend "s3" }}
+            - name: REGISTRY_STORAGE
+              value: "s3"
+            - name: REGISTRY_STORAGE_S3_REGION
+              value: {{ required "storage.s3.region is required" .Values.storage.s3.region | quote }}
+            - name: REGISTRY_STORAGE_S3_BUCKET
+              value: {{ required "storage.s3.bucket is required" .Values.storage.s3.bucket | quote }}
+            {{- with .Values.storage.s3.rootDirectory }}
+            - name: REGISTRY_STORAGE_S3_ROOTDIRECTORY
+              value: {{ . | quote }}
+            {{- end }}
+            - name: REGISTRY_STORAGE_S3_ENCRYPT
+              value: {{ .Values.storage.s3.encrypt | quote }}
+            - name: REGISTRY_STORAGE_S3_STORAGECLASS
+              value: {{ .Values.storage.s3.storageClass | quote }}
+            - name: REGISTRY_STORAGE_S3_CHUNKSIZE
+              value: {{ printf "%d" (int .Values.storage.s3.chunkSize) | quote }}
+            {{- if .Values.storage.redirect.disable }}
+            - name: REGISTRY_STORAGE_REDIRECT_DISABLE
+              value: "true"
+            {{- end }}
+            {{- if .Values.storage.delete.enabled }}
+            - name: REGISTRY_STORAGE_DELETE_ENABLED
+              value: "true"
+            {{- end }}
+            {{- if .Values.storage.s3.credentialsSecretName }}
+            - name: REGISTRY_STORAGE_S3_ACCESSKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.s3.credentialsSecretName }}
+                  key: accessKey
+            - name: REGISTRY_STORAGE_S3_SECRETKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.s3.credentialsSecretName }}
+                  key: secretKey
+            {{- end }}
+            {{- else }}
+            {{- fail (printf "storage.backend %q not supported by this chart (only s3)" .Values.storage.backend) }}
+            {{- end }}
+
+            # --- Auth ---
+            {{- if eq .Values.auth.type "htpasswd" }}
+            - name: REGISTRY_AUTH
+              value: "htpasswd"
+            - name: REGISTRY_AUTH_HTPASSWD_REALM
+              value: {{ .Values.auth.htpasswd.realm | quote }}
+            - name: REGISTRY_AUTH_HTPASSWD_PATH
+              value: "/auth/htpasswd"
+            {{- end }}
+
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if eq .Values.auth.type "htpasswd" }}
+            - name: htpasswd
+              mountPath: /auth
+              readOnly: true
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        # registry:3 writes scratch state under /tmp; readOnlyRootFilesystem
+        # forces this to be an emptyDir.
+        - name: tmp
+          emptyDir: {}
+        {{- if eq .Values.auth.type "htpasswd" }}
+        - name: htpasswd
+          secret:
+            secretName: {{ include "distribution.htpasswdSecretName" . }}
+            items:
+              - key: htpasswd
+                path: htpasswd
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

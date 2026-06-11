@@ -1,0 +1,22 @@
+# Local environment variables for `make smoke` and other operator-side
+# tooling. Copy to .envrc (which is gitignored) and edit:
+#
+#   cp .envrc.example .envrc
+#   $EDITOR .envrc
+#
+# Then either source it manually each shell:
+#   set -a; source .envrc; set +a
+#
+# Or install direnv (`brew install direnv`) and let it auto-load:
+#   direnv allow
+
+# AWS region the operator + Distribution charts are installed in.
+# Defaults in the smoke scripts target us-west-2; override here for any
+# other region.
+export AWS_REGION=us-east-2
+
+# Source-side Distribution credentials. Must match the htpasswd entry
+# you fed to the distribution chart's auth.htpasswd.entries.
+# Example: htpasswd -Bbn admin 'mySecretPw123!'
+export DISTRIBUTION_USERNAME=REPLACE_ME
+export DISTRIBUTION_PASSWORD=REPLACE_ME

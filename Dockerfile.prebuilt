@@ -1,0 +1,12 @@
+# Prebuilt-binary image: the operator binaries are cross-compiled on the
+# HOST (CGO_ENABLED=0 GOOS=linux GOARCH=amd64) and just copied in here.
+# This avoids the in-container `go mod download` (which stalls on this
+# network under GOPROXY=direct) and amd64 QEMU emulation entirely — the
+# build is a sub-second COPY. Expects bin/amd64/{manager,worker} to exist.
+#   make build-amd64-binaries && make docker-prebuilt-ecr
+FROM gcr.io/distroless/static:nonroot
+WORKDIR /
+COPY bin/amd64/manager /manager
+COPY bin/amd64/worker /worker
+USER 65532:65532
+ENTRYPOINT ["/manager"]

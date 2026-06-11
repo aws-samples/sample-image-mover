@@ -1,0 +1,78 @@
+/*
+  Self-hosted fonts (PRD §7 NFR "Offline / air-gapped"). Vite copies
+  the woff2 files into dist/assets/ at build time and rewrites the
+  url() references; the dashboard binary serves them via the
+  --static-dir handler. No Google Fonts CDN, no egress.
+
+  We import the weights actually used by the design system:
+    Inter 400/500/600/700 (body + label + nav)
+    JetBrains Mono 400/500 (code, monospace identifiers)
+    Geist 600 (headlines)
+    Material Symbols Outlined (icon font)
+*/
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/geist-sans/600.css";
+/*
+  Material Symbols Outlined is ~4 MB woff2 — the full variable font
+  with every icon. We accept the size in v1 because (a) it's cached
+  once by the browser, (b) the alternative (subsetting per icon) is
+  fragile — a designer adding a new icon without regenerating the
+  subset would silently render tofu. Revisit only if cold-load times
+  become an operator complaint.
+*/
+@import "material-symbols/outlined.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Component-level utilities ported from the user's HTML mocks.
+  Lives outside Tailwind's @layer because we need the rules to be
+  predictably orderable, not Tailwind-shuffled.
+*/
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  vertical-align: middle;
+}
+
+/*
+  Glass panel: the signature card treatment from both mocks. Cyan
+  glow on hover, soft border in surface-container shade.
+*/
+.glass-panel {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  box-shadow: 0 0 12px 0 rgba(56, 189, 248, 0.05);
+  transition: box-shadow 0.3s ease;
+}
+.glass-panel:hover {
+  box-shadow: 0 0 12px 0 rgba(56, 189, 248, 0.15);
+}
+
+/* Scrollbar styling — present in the mocks. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0b1326;
+}
+::-webkit-scrollbar-thumb {
+  background: #2d3449;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3e484f;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  font-family: "Inter", sans-serif;
+}

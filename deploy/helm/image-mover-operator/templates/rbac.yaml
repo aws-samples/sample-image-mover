@@ -1,0 +1,65 @@
+{{- if .Values.rbac.create -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+rules:
+  # MigrationRun CR — full lifecycle.
+  - apiGroups: ["imagemover.example.com"]
+    resources: ["migrationruns"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["imagemover.example.com"]
+    resources: ["migrationruns/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["imagemover.example.com"]
+    resources: ["migrationruns/finalizers"]
+    verbs: ["update"]
+
+  # Source-creds Secret + routes ConfigMap reads. Each MigrationRun
+  # references these by name; cluster-wide list/watch is the lazy choice
+  # for an early v1, the platform-team can tighten with namespaces later.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch"]
+  # ConfigMaps: get/list/watch for routes (read-only) and create/update/delete
+  # for the per-run worker run-config in --execution-mode=scaleout
+  # (PRD docs/04-prd-scale-out.md §6.2).
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # Events for phase-transition logs.
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+
+  # Per-run batch/v1 Job creation for --execution-mode=scaleout. The
+  # reconciler creates one Job per MigrationRun; K8s GC + the Job's
+  # TTLSecondsAfterFinished handle cleanup.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # Leader election (only used when controller.leaderElect=true, but the
+  # rule is cheap to include unconditionally).
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "image-mover-operator.fullname" . }}
+  labels:
+    {{- include "image-mover-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "image-mover-operator.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "image-mover-operator.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

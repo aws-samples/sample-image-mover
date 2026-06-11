@@ -1,0 +1,36 @@
+image-mover-operator {{ .Chart.AppVersion }} installed in namespace {{ .Release.Namespace }}.
+
+Next steps:
+
+  1. Provision the per-account IAM role you set as --ecr-role-name (default
+     "{{ .Values.controller.ecrRoleName }}") in every destination account, with a
+     trust policy that lets the operator's pod identity assume it.
+
+  2. Provision the source-creds Secret and routes ConfigMap referenced by
+     each MigrationRun. The chart does NOT create these.
+
+       kubectl -n {{ .Release.Namespace }} create secret generic source-creds \
+         --from-literal=username=<user> --from-literal=password=<pw>
+
+       kubectl -n {{ .Release.Namespace }} create configmap image-mover-routes \
+         --from-file=routes.yaml=path/to/routes.yaml
+
+  3. Submit a run:
+
+       kubectl apply -f migrationrun.yaml
+
+  4. Watch:
+
+       kubectl get migrationrun -n {{ .Release.Namespace }}
+       kubectl describe migrationrun <name> -n {{ .Release.Namespace }}
+
+{{- if not .Values.controller.summaryBucket }}
+
+  Note: --summary-bucket is unset, so end-of-run S3 artifact upload is disabled.
+  Set controller.summaryBucket in values.yaml to enable.
+{{- end }}
+{{- if eq .Values.controller.stateBackend "memory" }}
+
+  WARNING: state-backend=memory loses progress on pod restart. Switch to
+  controller.stateBackend=dynamodb for production.
+{{- end }}

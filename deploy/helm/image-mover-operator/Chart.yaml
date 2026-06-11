@@ -1,0 +1,15 @@
+apiVersion: v2
+name: image-mover-operator
+description: Operator for the image-mover bulk migration product. Reconciles MigrationRun CRs to copy container images from a Distribution registry to multi-account ECR.
+type: application
+version: 0.4.0
+appVersion: "0.4.0"
+keywords:
+  - image-mover
+  - registry-migration
+  - ecr
+  - distribution
+maintainers:
+  - name: image-mover-maintainers
+sources:
+  - https://github.com/jicowan/image-mover

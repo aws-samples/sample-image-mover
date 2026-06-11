@@ -1,0 +1,48 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - imagemover.example.com
+  resources:
+  - migrationruns
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - imagemover.example.com
+  resources:
+  - migrationruns/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - imagemover.example.com
+  resources:
+  - migrationruns/status
+  verbs:
+  - get
+  - patch
+  - update

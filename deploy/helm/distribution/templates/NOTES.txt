@@ -1,0 +1,26 @@
+Distribution registry installed in namespace {{ .Release.Namespace }}.
+
+Image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+Auth:  {{ .Values.auth.type }}{{ if eq .Values.auth.type "htpasswd" }} (realm: {{ .Values.auth.htpasswd.realm }}){{ end }}
+Storage: {{ .Values.storage.backend }}{{ if eq .Values.storage.backend "s3" }} (s3://{{ .Values.storage.s3.bucket }} in {{ .Values.storage.s3.region }}){{ end }}
+
+In-cluster URL:
+  http://{{ include "distribution.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/v2/
+
+Smoke test from a debug pod:
+  kubectl run -it --rm -n {{ .Release.Namespace }} curl --image=curlimages/curl --restart=Never -- \
+    curl -i http://{{ include "distribution.fullname" . }}:{{ .Values.service.port }}/v2/
+
+{{- if eq .Values.auth.type "htpasswd" }}
+
+Reachability requires basic-auth credentials AND TLS in front of the
+registry. Distribution rejects htpasswd over plain HTTP.
+{{- end }}
+
+{{- if eq .Values.storage.backend "s3" }}
+
+S3 access depends on the pod's AWS credentials. If you used
+deploy/terraform/modules/distribution-source, the chart's serviceAccount
+should already carry the role-arn annotation (or the Pod Identity
+association is in place).
+{{- end }}

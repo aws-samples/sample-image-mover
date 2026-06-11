@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Image Mover Dashboard</title>
+    <!--
+      Fonts are imported from src/index.css using self-hosted npm
+      packages (@fontsource/* + material-symbols). Vite copies the
+      woff2 files into the static bundle so the dashboard works in
+      air-gapped clusters (PRD §7 NFR "Offline / air-gapped"). No
+      external font requests, no preconnects to fonts.googleapis.
+    -->
+  </head>
+  <body class="bg-background text-on-surface">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

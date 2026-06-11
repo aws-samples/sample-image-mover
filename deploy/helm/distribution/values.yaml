@@ -1,0 +1,225 @@
+# Distribution registry chart, S3-backed.
+#
+# This chart is intentionally narrow: it deploys the upstream registry:3
+# image with an S3 storage driver, htpasswd auth, optional ingress, and a
+# ServiceAccount annotated for EKS Pod Identity / IRSA. It is sized for
+# image-mover smoke tests, not for production registry operations.
+#
+# The chart does NOT create:
+#   - The S3 bucket or IAM role — use deploy/terraform/modules/distribution-source.
+#   - TLS certificates — bring cert-manager / your own cert.
+#   - The htpasswd file — provision via createHtpasswdSecret OR an external Secret.
+
+image:
+  repository: registry
+  tag: "3"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 1
+# Distribution with S3 storage is stateless on disk, but multiple replicas
+# need a shared http.secret + redis cache to coordinate. For smoke tests we
+# stay at 1; bump replicaCount only after wiring redis (see values.redis).
+
+# --- Storage --------------------------------------------------------------
+#
+# S3 is the supported backend in this chart. region + bucket are required.
+# Leave accessKey/secretKey empty when the pod has IAM role credentials
+# (Pod Identity or IRSA) — Distribution will pick them up via the SDK chain.
+
+storage:
+  backend: s3
+  # Allow manifest deletes (DELETE /v2/<repo>/manifests/<digest|tag>).
+  # Distribution defaults to read-only; smoke-cleanup needs deletes to
+  # actually wipe test images between runs. After deleting manifests you
+  # still need `registry garbage-collect` to free the underlying blobs —
+  # this chart doesn't run that.
+  delete:
+    enabled: false
+  # By default Distribution serves blobs via 307 redirect to a presigned S3
+  # URL. That breaks browser-based UIs (joxit, etc.) — S3 doesn't send CORS
+  # headers, so the browser blocks the redirected response. Set
+  # redirect.disable=true to make the registry proxy blob bytes itself
+  # (same origin as the UI's nginx proxy → no CORS). Costs registry pod
+  # bandwidth on every blob read; fine at smoke-test scale.
+  redirect:
+    disable: false
+  s3:
+    region: ""
+    bucket: ""
+    rootDirectory: ""           # optional key prefix
+    encrypt: true               # SSE-S3
+    storageClass: STANDARD
+    chunkSize: 16777216         # 16 MiB; tweak up for fast networks
+    # When you must use static credentials, point this at a Secret with
+    # accessKey + secretKey keys. Empty disables (Pod Identity / IRSA).
+    credentialsSecretName: ""
+
+# --- Auth -----------------------------------------------------------------
+#
+# Distribution refuses to use htpasswd auth unless the registry is reachable
+# over TLS. If you set auth.type=htpasswd you MUST also configure ingress.tls
+# OR put a TLS-terminating LB in front. The chart enforces this with a
+# values check at template time.
+
+auth:
+  type: htpasswd                # htpasswd | none
+
+  htpasswd:
+    realm: "image-mover-distribution"
+
+    # Option A: chart manages the Secret. Provide username + bcrypt hash.
+    #   htpasswd -Bbn alice s3cret  →  prints `alice:$2y$05$...`
+    # Paste the WHOLE line(s) into `entries`; one per line.
+    createSecret: false
+    entries: |
+      # alice:$2y$05$...
+
+    # Option B: chart references an existing Secret. The Secret must contain
+    # a key named `htpasswd` whose value is the htpasswd file contents.
+    existingSecretName: ""
+
+# --- Service / Ingress ---------------------------------------------------
+
+service:
+  type: ClusterIP
+  port: 5000
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: registry.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # - hosts:
+  #     - registry.example.com
+  #   secretName: registry-tls
+
+# --- Service account ------------------------------------------------------
+
+serviceAccount:
+  create: true
+  name: distribution
+  annotations: {}
+  # IRSA fallback (pre-Pod-Identity clusters):
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/distribution-registry
+
+# --- Pod hardening --------------------------------------------------------
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# --- Probes (per Distribution upstream guidance) -------------------------
+#
+# /v2/ returns 401 with a WWW-Authenticate header when auth is enabled —
+# the upstream docs say to treat 401 as healthy. We use httpGet on / for
+# liveness (always 200) and tcpSocket for readiness so we don't need a
+# probe-specific bypass for auth.
+
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 20
+
+readinessProbe:
+  tcpSocket:
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+# --- Logging --------------------------------------------------------------
+
+logLevel: info        # debug | info | warn | error
+
+# --- Misc -----------------------------------------------------------------
+
+# Container HTTP secret. Required when running >1 replica behind a load
+# balancer; harmless at replicaCount=1. The chart auto-generates a value
+# on first install if this is empty (using random_alphanumeric).
+httpSecret: ""
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Extra env vars for advanced cases (e.g., REGISTRY_HTTP_HEADERS_*).
+extraEnv: []
+# - name: REGISTRY_HTTP_HEADERS_X-Content-Type-Options
+#   value: "[nosniff]"
+
+# --- Registry UI (joxit/docker-registry-ui) ------------------------------
+#
+# Optional browser UI for the registry. Disabled by default. When enabled,
+# we deploy joxit/docker-registry-ui as a sibling pod that uses its built-in
+# nginx to proxy /v2 to the registry Service — single origin, no CORS, and
+# the browser's basic-auth prompt covers both UI and API calls.
+#
+# DELETE_IMAGES requires the registry to be started with
+# `REGISTRY_STORAGE_DELETE_ENABLED=true` (set via .Values.extraEnv).
+
+registryUI:
+  enabled: false
+  replicaCount: 1
+  title: "image-mover registry"
+  singleRegistry: true
+  deleteImages: false
+  showContentDigest: true
+  showCatalogNbTags: true
+  catalogElementsLimit: 100
+
+  image:
+    repository: joxit/docker-registry-ui
+    tag: "2.5.7"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: registry-ui.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

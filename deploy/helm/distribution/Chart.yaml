@@ -1,0 +1,13 @@
+apiVersion: v2
+name: distribution
+description: CNCF Distribution registry (registry:3) configured for S3 storage. Used as the migration source for image-mover smoke tests.
+type: application
+version: 0.1.0
+appVersion: "3.0.0"
+keywords:
+  - distribution
+  - registry
+  - oci
+  - image-mover
+sources:
+  - https://github.com/distribution/distribution
